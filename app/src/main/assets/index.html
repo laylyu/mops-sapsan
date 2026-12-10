@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Мопс на Сапсане</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+  body { font-family: sans-serif; background: #12151e; color: #fff; display: flex; flex-direction: column; align-items: center; min-height: 100vh; overflow-x: hidden; }
+  #app { width: 100%; max-width: 960px; background: #1c2230; min-height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 10px 14px; background: #151924; border-bottom: 1px solid #2a3245; gap: 8px; }
+  .title-area h1 { font-size: 16px; font-weight: 700; color: #ff4b5c; }
+  .controls-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  button, select { background: #273045; color: #f0f4f8; border: 1px solid #3b4764; padding: 6px 10px; border-radius: 8px; font-size: 12px; cursor: pointer; }
+  button.active { background: #ff4b5c; border-color: #ff6b79; font-weight: 600; }
+  .canvas-wrapper { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #87ceeb; overflow: hidden; }
+  canvas { width: 100%; height: 100%; display: block; }
+  .hud { position: absolute; top: 8px; left: 10px; right: 10px; display: flex; justify-content: space-between; pointer-events: none; gap: 8px; }
+  .hud-box { background: rgba(15, 20, 30, 0.75); padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.15); font-size: 12px; }
+  .bar-bg { width: 100px; height: 8px; background: rgba(255,255,255,0.2); border-radius: 4px; overflow: hidden; display: inline-block; vertical-align: middle; }
+  .bar-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #ff4b5c, #2ecc71); }
+  .overlay { position: absolute; inset: 0; background: rgba(12, 16, 24, 0.85); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 16px; z-index: 10; }
+  .overlay.hidden { display: none; }
+  .overlay h2 { font-size: 22px; margin-bottom: 8px; color: #ff4b5c; }
+  .overlay p { font-size: 13px; color: #cfd8e3; max-width: 480px; margin-bottom: 14px; }
+  .btn-play { background: linear-gradient(135deg, #ff4b5c, #d63031); border: none; padding: 12px 26px; font-size: 15px; font-weight: 700; border-radius: 12px; color: #fff; }
+  .bottom-panels { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px; flex: 1; }
+  @media (max-width: 700px) { .bottom-panels { grid-template-columns: 1fr; } }
+  .panel { background: #1f2636; border-radius: 10px; padding: 10px 12px; border: 1px solid #2f3950; }
+  .panel h3 { font-size: 13px; color: #9bb0ce; margin-bottom: 8px; text-transform: uppercase; }
+  .acc-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .list-scroll { max-height: 130px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+  .ach-item { padding: 5px 8px; background: #161b26; border-radius: 6px; border-left: 3px solid #4a5568; opacity: 0.65; }
+  .ach-item.unlocked { border-left-color: #2ecc71; opacity: 1; background: #1a2925; }
+  .rec-item { display: flex; justify-content: space-between; padding: 5px 8px; background: #161b26; border-radius: 6px; }
+  .toast { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); background: rgba(46, 204, 113, 0.95); color: #0b1a10; font-weight: 700; padding: 6px 14px; border-radius: 16px; font-size: 12px; opacity: 0; transition: opacity 0.3s; z-index: 20; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="title-area"><h1>🚄 Мопс на Сапсане</h1></div>
+    <div class="controls-bar">
+      <input type="range" id="speedSlider" min="80" max="250" value="160" style="width:85px;">
+      <span id="speedVal" style="font-size:12px;">160 км/ч</span>
+      <select id="weatherSelect">
+        <option value="clear">☀️ Ясно</option>
+        <option value="rain">🌧️ Дождь</option>
+        <option value="snow">❄️ Снег</option>
+      </select>
+      <select id="timeSelect">
+        <option value="day">🌤️ День</option>
+        <option value="sunset">🌅 Закат</option>
+        <option value="night">🌙 Ночь</option>
+      </select>
+      <button id="soundBtn">🔊</button>
+    </div>
+  </header>
+  <div class="canvas-wrapper">
+    <canvas id="gameCanvas" width="960" height="540"></canvas>
+    <div class="hud">
+      <div class="hud-box">
+        <div>🏆 <strong id="scoreVal">0</strong> | 📏 <strong id="distVal">0.0 км</strong></div>
+        <div>🗺️ <strong id="levelVal">Пригороды</strong></div>
+      </div>
+      <div class="hud-box">
+        <div>💪 <div class="bar-bg"><div class="bar-fill" id="staminaBar"></div></div></div>
+        <div id="activeBuffs" style="font-size:11px; color:#ffd166;">Бонусы: нет</div>
+      </div>
+    </div>
+    <div class="overlay" id="startOverlay">
+      <h2>Мопс на «Сапсане»!</h2>
+      <p>Нажимайте выше или ниже мопса (или W/S), чтобы уклоняться от препятствий и собирать косточки на скорости до 250 км/ч!</p>
+      <button class="btn-play" id="startBtn">Поехали! 🐾</button>
+    </div>
+    <div class="overlay hidden" id="gameOverOverlay">
+      <h2>Мопса сдуло ветром! 💨</h2>
+      <p id="finalStats"></p>
+      <button class="btn-play" id="restartBtn">Ещё раз! 🐾</button>
+    </div>
+    <div class="toast" id="toast">🏆 Достижение открыто!</div>
+  </div>
+  <div class="bottom-panels">
+    <div class="panel">
+      <h3>🎒 Аксессуары и 🏅 Достижения (<span id="achCount">0/5</span>)</h3>
+      <div class="acc-grid">
+        <button class="acc-btn active" data-acc="glasses">🕶️ Очки</button>
+        <button class="acc-btn active" data-acc="scarf">🧣 Шарф</button>
+        <button class="acc-btn" data-acc="cape">🦸 Плащ</button>
+      </div>
+      <div class="list-scroll" id="achList"></div>
+    </div>
+    <div class="panel">
+      <h3>🏆 Рекорды</h3>
+      <div class="list-scroll" id="recordList"></div>
+    </div>
+  </div>
+</div>
+<script>
+const canvas = document.getElementById('gameCanvas'), ctx = canvas.getContext('2d');
+const speedSlider = document.getElementById('speedSlider'), speedVal = document.getElementById('speedVal');
+const weatherSelect = document.getElementById('weatherSelect'), timeSelect = document.getElementById('timeSelect');
+const soundBtn = document.getElementById('soundBtn'), scoreVal = document.getElementById('scoreVal');
+const distVal = document.getElementById('distVal'), levelVal = document.getElementById('levelVal');
+const staminaBar = document.getElementById('staminaBar'), activeBuffsEl = document.getElementById('activeBuffs');
+const startOverlay = document.getElementById('startOverlay'), gameOverOverlay = document.getElementById('gameOverOverlay');
+const finalStats = document.getElementById('finalStats'), toastEl = document.getElementById('toast');
+const achListEl = document.getElementById('achList'), achCountEl = document.getElementById('achCount');
+const recordListEl = document.getElementById('recordList');
+
+let state = {
+  running: false, speed: 160, weather: 'clear', time: 'day', sound: true,
+  score: 0, distance: 0, stamina: 100, bonesCollected: 0,
+  accessories: { glasses: true, scarf: true, cape: false },
+  buffs: { shield: 0, magnet: 0, turbo: 0 },
+  pug: { x: 290, y: 315, targetY: 315, reaction: '', reactionTimer: 0 },
+  obstacles: [], bonuses: [], particles: [], bgTrees: [],
+  records: JSON.parse(localStorage.getItem('sapsan_pug_records') || '[]'),
+  achievements: [
+    { id: 'speed250', title: 'Максимум 250 км/ч!', desc: 'Разогнать Сапсан до 250 км/ч', unlocked: false },
+    { id: 'bones5', title: 'Любитель косточек', desc: 'Собрать 5 косточек за заезд', unlocked: false },
+    { id: 'dist5', title: 'Железный хват', desc: 'Проехать 5.0 км', unlocked: false },
+    { id: 'score1000', title: 'Легенда РЖД', desc: 'Набрать 1000 очков', unlocked: false },
+    { id: 'superpug', title: 'Супер-мопс', desc: 'Надеть все 3 аксессуара', unlocked: false }
+  ]
+};
+const savedAch = JSON.parse(localStorage.getItem('sapsan_pug_ach') || '[]');
+state.achievements.forEach(a => { if (savedAch.includes(a.id)) a.unlocked = true; });
+
+let audioCtx = null;
+function initAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+function playSound(type) {
+  if (!state.sound || !audioCtx) return;
+  const now = audioCtx.currentTime, osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  if (type === 'bark') {
+    osc.type = 'sawtooth'; osc.frequency.setValueAtTime(320, now); osc.frequency.exponentialRampToValueAtTime(520, now + 0.07);
+    gain.gain.setValueAtTime(0.15, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.16);
+    osc.start(now); osc.stop(now + 0.16);
+  } else if (type === 'bonus') {
+    osc.type = 'sine'; osc.frequency.setValueAtTime(520, now); osc.frequency.setValueAtTime(780, now + 0.08);
+    gain.gain.setValueAtTime(0.14, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+    osc.start(now); osc.stop(now + 0.2);
+  } else if (type === 'hit') {
+    osc.type = 'square'; osc.frequency.setValueAtTime(140, now); osc.frequency.exponentialRampToValueAtTime(55, now + 0.22);
+    gain.gain.setValueAtTime(0.18, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.22);
+    osc.start(now); osc.stop(now + 0.22);
+  }
+}
+
+let toastTimeout;
+function showToast(text) {
+  toastEl.textContent = text; toastEl.classList.add('show');
+  clearTimeout(toastTimeout); toastTimeout = setTimeout(() => toastEl.classList.remove('show'), 2500);
+}
+function unlockAchievement(id) {
+  const ach = state.achievements.find(a => a.id === id);
+  if (ach && !ach.unlocked) {
+    ach.unlocked = true;
